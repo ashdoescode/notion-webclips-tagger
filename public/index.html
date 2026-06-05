@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Web Clips Tagger</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #111;
+      color: #e0e0e0;
+      min-height: 100vh;
+      display: flex;
+      align-items: flex-start;
+      justify-content: center;
+      padding: 48px 16px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 640px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    h1 {
+      font-size: 18px;
+      font-weight: 600;
+      color: #fff;
+      letter-spacing: -0.02em;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      background: #1e1e1e;
+      border: 1px solid #2a2a2a;
+      border-radius: 20px;
+      padding: 4px 12px;
+      font-size: 13px;
+      color: #aaa;
+    }
+
+    .pill span {
+      color: #fff;
+      font-weight: 500;
+    }
+
+    .refresh-btn {
+      background: none;
+      border: none;
+      color: #555;
+      cursor: pointer;
+      font-size: 16px;
+      padding: 4px;
+      line-height: 1;
+      transition: color 0.15s;
+    }
+
+    .refresh-btn:hover { color: #aaa; }
+    .refresh-btn:disabled { opacity: 0.3; cursor: default; }
+
+    .actions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .btn {
+      background: #1e1e1e;
+      border: 1px solid #2a2a2a;
+      border-radius: 8px;
+      color: #e0e0e0;
+      cursor: pointer;
+      font-size: 14px;
+      padding: 10px 16px;
+      text-align: left;
+      transition: background 0.15s, border-color 0.15s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #252525;
+      border-color: #383838;
+    }
+
+    .btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .output-header label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #555;
+    }
+
+    .clear-btn {
+      background: none;
+      border: none;
+      color: #444;
+      cursor: pointer;
+      font-size: 12px;
+      transition: color 0.15s;
+    }
+
+    .clear-btn:hover { color: #888; }
+
+    .output {
+      background: #0d0d0d;
+      border: 1px solid #1e1e1e;
+      border-radius: 8px;
+      font-family: "SF Mono", "Fira Code", monospace;
+      font-size: 12.5px;
+      line-height: 1.7;
+      min-height: 200px;
+      max-height: 480px;
+      overflow-y: auto;
+      padding: 16px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .output:empty::before {
+      content: "Output will appear here…";
+      color: #333;
+    }
+
+    .line-log  { color: #c8c8c8; }
+    .line-warn { color: #c9a227; }
+    .line-done { color: #4caf72; }
+    .line-error { color: #e05555; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Web Clips Tagger</h1>
+
+    <div class="status-bar">
+      <div class="pill" id="pill-total"><span id="stat-total">—</span> total</div>
+      <div class="pill" id="pill-untagged"><span id="stat-untagged">—</span> untagged</div>
+      <div class="pill" id="pill-unrenamed"><span id="stat-unrenamed">—</span> unrenamed</div>
+      <button class="refresh-btn" id="btn-refresh" title="Refresh counts">↻</button>
+    </div>
+
+    <div class="actions">
+      <button class="btn" id="btn-classify">Classify untagged clips</button>
+      <button class="btn" id="btn-rename">Rename all unrenamed clips</button>
+      <button class="btn" id="btn-classify-rename">Classify + Rename untagged clips</button>
+    </div>
+
+    <div>
+      <div class="output-header">
+        <label>Output</label>
+        <button class="clear-btn" id="btn-clear">Clear</button>
+      </div>
+      <div class="output" id="output"></div>
+    </div>
+  </div>
+
+  <script>
+    const output = document.getElementById("output");
+    const btnRefresh = document.getElementById("btn-refresh");
+    const btnClear = document.getElementById("btn-clear");
+    const actionBtns = [
+      document.getElementById("btn-classify"),
+      document.getElementById("btn-rename"),
+      document.getElementById("btn-classify-rename"),
+    ];
+
+    function appendLine(msg, type = "log") {
+      const line = document.createElement("div");
+      line.className = `line-${type}`;
+      line.textContent = msg;
+      output.appendChild(line);
+      output.scrollTop = output.scrollHeight;
+    }
+
+    function setDisabled(disabled) {
+      actionBtns.forEach((b) => (b.disabled = disabled));
+      btnRefresh.disabled = disabled;
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        document.getElementById("stat-total").textContent = data.total ?? "—";
+        document.getElementById("stat-untagged").textContent = data.untagged ?? "—";
+        document.getElementById("stat-unrenamed").textContent = data.unrenamed ?? "—";
+      } catch {
+        // silently ignore
+      }
+    }
+
+    async function runOperation(endpoint) {
+      setDisabled(true);
+
+      let response;
+      try {
+        response = await fetch(endpoint, { method: "POST" });
+      } catch (err) {
+        appendLine(`Network error: ${err.message}`, "error");
+        setDisabled(false);
+        return;
+      }
+
+      if (response.status === 409) {
+        appendLine("Another operation is already running.", "warn");
+        setDisabled(false);
+        return;
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split("\n\n");
+        buffer = chunks.pop();
+        for (const chunk of chunks) {
+          if (!chunk.startsWith("data: ")) continue;
+          try {
+            const { type, msg } = JSON.parse(chunk.slice(6));
+            appendLine(msg, type);
+          } catch {
+            // malformed chunk — skip
+          }
+        }
+      }
+
+      setDisabled(false);
+      await loadStatus();
+    }
+
+    document.getElementById("btn-classify").addEventListener("click", () => runOperation("/api/classify"));
+    document.getElementById("btn-rename").addEventListener("click", () => runOperation("/api/rename"));
+    document.getElementById("btn-classify-rename").addEventListener("click", () => runOperation("/api/classify-rename"));
+    btnRefresh.addEventListener("click", loadStatus);
+    btnClear.addEventListener("click", () => { output.innerHTML = ""; });
+
+    loadStatus();
+  </script>
+</body>
+</html>
